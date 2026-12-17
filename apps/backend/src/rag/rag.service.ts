@@ -199,17 +199,28 @@ export class RagService {
             ]
         })
 
+        let answer = ''
         for await (const chunk of stream) {
             const delta = chunk.choices[0]?.delta?.content
-            if (delta) emit({ type: 'delta', text: delta })
+            if (delta) {
+                answer += delta
+                emit({ type: 'delta', text: delta })
+            }
         }
-        emit({ type: 'done' })
+
+        // Which sources the answer actually cited, so the UI can hide the rest.
+        // Clamped to the valid range in case the model invents a citation number.
+        const citedIndexes = [...new Set(Array.from(answer.matchAll(/\[#(\d+)\]/g), (m) => Number(m[1])))]
+            .filter((n) => n >= 1 && n <= matches.length)
+            .sort((a, b) => a - b)
+        emit({ type: 'done', citedIndexes })
 
         this.queryLogModel.create({
             userId: userId ? new Types.ObjectId(userId) : undefined,
             query,
             topScore: all[0]?.score,
             matchCount: matches.length,
+            citedCount: citedIndexes.length,
             grounded: matches.length > 0,
             latencyMs: Date.now() - start
         }).catch((err) => this.logger.warn(`Failed to write query log: ${err}`))

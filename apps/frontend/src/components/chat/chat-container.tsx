@@ -120,6 +120,7 @@ export function ChatContainer() {
       await apiClient.askQuestionStream(content, history, {
         onSources: (sources) => updateMessage(convId!, assistantId, { sources }),
         onDelta: (text) => updateMessage(convId!, assistantId, (m) => ({ content: m.content + text })),
+        onDone: (citedIndexes) => updateMessage(convId!, assistantId, { citedIndexes }),
       })
     } catch (error) {
       console.error('Failed to get answer:', error)
@@ -205,33 +206,43 @@ export function ChatContainer() {
                           )}
                         </div>
 
-                        {!isUser && message.content && message.sources && message.sources.length > 0 && (
-                          <details className="group mt-1.5 ml-1">
-                            <summary className="flex items-center gap-1 text-xs text-muted-foreground cursor-pointer select-none hover:text-foreground w-fit list-none [&::-webkit-details-marker]:hidden">
-                              <ChevronRight className="h-3 w-3 transition-transform group-open:rotate-90" />
-                              {message.sources.length} source{message.sources.length > 1 ? 's' : ''}
-                            </summary>
-                            <div className="mt-2 space-y-1.5">
-                              {message.sources.map((source, index) => (
-                                <div
-                                  key={index}
-                                  className="rounded-lg border bg-background px-3 py-2 text-xs"
-                                >
-                                  <div className="flex items-center justify-between gap-2 mb-1">
-                                    <span className="font-semibold text-primary">#{index + 1}</span>
-                                    {source.startMs !== undefined && (
-                                      <span className="flex items-center gap-1 text-muted-foreground bg-muted rounded-full px-2 py-0.5">
-                                        <Clock className="h-3 w-3" />
-                                        {formatTimestamp(source.startMs)}–{formatTimestamp(source.endMs)}
-                                      </span>
-                                    )}
+                        {!isUser && message.content && message.sources && message.sources.length > 0 && (() => {
+                          // Once the answer finishes, show only the sources it actually
+                          // cited (citedIndexes). While streaming, show all retrieved.
+                          const shown = message.sources
+                            .map((source, index) => ({ source, index }))
+                            .filter(({ index }) =>
+                              message.citedIndexes ? message.citedIndexes.includes(index + 1) : true
+                            )
+                          if (shown.length === 0) return null
+                          return (
+                            <details className="group mt-1.5 ml-1">
+                              <summary className="flex items-center gap-1 text-xs text-muted-foreground cursor-pointer select-none hover:text-foreground w-fit list-none [&::-webkit-details-marker]:hidden">
+                                <ChevronRight className="h-3 w-3 transition-transform group-open:rotate-90" />
+                                {shown.length} source{shown.length > 1 ? 's' : ''}
+                              </summary>
+                              <div className="mt-2 space-y-1.5">
+                                {shown.map(({ source, index }) => (
+                                  <div
+                                    key={index}
+                                    className="rounded-lg border bg-background px-3 py-2 text-xs"
+                                  >
+                                    <div className="flex items-center justify-between gap-2 mb-1">
+                                      <span className="font-semibold text-primary">#{index + 1}</span>
+                                      {source.startMs !== undefined && (
+                                        <span className="flex items-center gap-1 text-muted-foreground bg-muted rounded-full px-2 py-0.5">
+                                          <Clock className="h-3 w-3" />
+                                          {formatTimestamp(source.startMs)}–{formatTimestamp(source.endMs)}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <p className="text-muted-foreground line-clamp-2">{source.text}</p>
                                   </div>
-                                  <p className="text-muted-foreground line-clamp-2">{source.text}</p>
-                                </div>
-                              ))}
-                            </div>
-                          </details>
-                        )}
+                                ))}
+                              </div>
+                            </details>
+                          )
+                        })()}
                       </div>
                     </div>
                   )

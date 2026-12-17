@@ -14,6 +14,8 @@ export interface ChatMessage {
         fileKey: string
         score: number
     }>
+    // 1-based indexes of sources the answer actually cited; set when streaming finishes
+    citedIndexes?: number[]
 }
 
 export interface ChatHistoryMessage {
@@ -94,10 +96,12 @@ export interface AnalyticsData {
     totalUsers: number
     totalFiles: number
     totalQueries: number
-    popularQueries: Array<{
-        query: string
-        count: number
-    }>
+    answeredQueries: number
+    groundedRate: number
+    avgResponseTime: number
+    popularQueries: Array<{ query: string; count: number }>
+    unansweredQueries: Array<{ query: string; count: number }>
+    dailyQueries: Array<{ date: string; count: number }>
     recentActivity: Array<{
         type: string
         description: string
@@ -159,6 +163,7 @@ class ApiClient {
         handlers: {
             onSources: (sources: AskResponse['sources']) => void
             onDelta: (text: string) => void
+            onDone?: (citedIndexes: number[]) => void
         }
     ): Promise<void> {
         const response = await fetch(`${API_BASE}/rag/ask/stream`, {
@@ -190,6 +195,7 @@ class ApiClient {
                 const event = JSON.parse(line)
                 if (event.type === 'sources') handlers.onSources(event.sources)
                 else if (event.type === 'delta') handlers.onDelta(event.text)
+                else if (event.type === 'done') handlers.onDone?.(event.citedIndexes ?? [])
                 else if (event.type === 'error') throw new Error(event.message)
             }
         }

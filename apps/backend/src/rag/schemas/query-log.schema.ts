@@ -17,6 +17,11 @@ export class QueryLog {
     @Prop({ required: true })
     matchCount!: number
 
+    // How many sources the generated answer actually cited ([#n]). 0 means the
+    // model could not answer from the retrieved context — a content gap.
+    @Prop({ required: true, default: 0 })
+    citedCount!: number
+
     // false = no source passed the relevance threshold (greeting/off-topic)
     @Prop({ required: true })
     grounded!: boolean

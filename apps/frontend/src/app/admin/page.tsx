@@ -15,7 +15,7 @@ import {
 } from 'lucide-react'
 import { apiClient } from '@/lib/api'
 import Link from 'next/link'
-import { RealTimeUpdates } from '@/components/admin/real-time-updates'
+import { formatDistanceToNow } from 'date-fns'
 
 export default function AdminDashboard() {
   const { data: analytics } = useQuery({
@@ -124,11 +124,34 @@ export default function AdminDashboard() {
           <CardHeader>
             <CardTitle>Recent Activity</CardTitle>
             <CardDescription>
-              Latest platform updates and user interactions
+              Latest questions asked by students
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <RealTimeUpdates />
+            {analytics?.recentActivity && analytics.recentActivity.length > 0 ? (
+              <div className="space-y-3">
+                {analytics.recentActivity.slice(0, 6).map((activity, index) => (
+                  <div key={index} className="flex items-start gap-3">
+                    <div
+                      className={`w-2 h-2 rounded-full mt-1.5 flex-shrink-0 ${
+                        activity.type === 'answered' ? 'bg-green-500' : 'bg-yellow-500'
+                      }`}
+                    />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm truncate">{activity.description}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {formatDistanceToNow(new Date(activity.timestamp), { addSuffix: true })}
+                        {activity.type === 'unanswered' && ' · not in content'}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground py-4 text-center">
+                No student questions yet
+              </p>
+            )}
           </CardContent>
         </Card>
       </div>
