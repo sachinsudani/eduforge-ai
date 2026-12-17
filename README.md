@@ -119,7 +119,7 @@ Frontend at `http://localhost:3000`, API at `http://localhost:3001/api`.
 | `POST /api/auth/login` | public | Login → JWT |
 | `GET /api/users/me` | any user | Current profile |
 | `GET /api/users` · `PATCH /api/users/:id/role` · `DELETE /api/users/:id` | admin | User management |
-| `POST /api/upload/subtitles` | any user | Upload SRT/VTT (≤10 MB) → queued parse + auto-index |
+| `POST /api/upload/subtitles` | any user | Upload SRT/VTT (≤10 MB) → queued parse + auto-index. Optional `title` and `videoUrl` fields name the lecture and let chat sources open the video at the cited moment |
 | `GET /api/upload/jobs` | any user | Processing job status |
 | `GET /api/upload/chunks` · `DELETE /api/upload/chunks/:fileKey` | owner (admin: all) | Browse / delete parsed content + its vectors |
 | `POST /api/rag/ingest` | instructor/admin | Re-index a file's chunks into Pinecone |

@@ -1,10 +1,11 @@
-import { Controller, Post, Get, Delete, UploadedFile, UseGuards, UseInterceptors, Req, BadRequestException, Param, Query } from '@nestjs/common'
+import { Body, Controller, Post, Get, Delete, UploadedFile, UseGuards, UseInterceptors, Req, BadRequestException, Param, Query } from '@nestjs/common'
 import { FileInterceptor } from '@nestjs/platform-express'
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard'
 import { InjectQueue } from '@nestjs/bull'
 import { Queue } from 'bull'
 import type { Express } from 'express'
 import { UploadService } from './upload.service'
+import { UploadSubtitlesDto } from './dto/upload-subtitles.dto'
 
 @Controller('upload')
 export class UploadController {
@@ -16,7 +17,7 @@ export class UploadController {
     @Post('subtitles')
     @UseGuards(JwtAuthGuard)
     @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024 } }))
-    async uploadSubtitles(@UploadedFile() file: Express.Multer.File, @Req() req: any) {
+    async uploadSubtitles(@UploadedFile() file: Express.Multer.File, @Body() body: UploadSubtitlesDto, @Req() req: any) {
         if (!file) throw new BadRequestException('file is required')
         const mime = file.mimetype || ''
         const name = file.originalname || 'upload.txt'
@@ -24,9 +25,15 @@ export class UploadController {
             throw new BadRequestException('Only SRT or VTT files are allowed')
         }
         const fileKey = `${Date.now()}-${name}`
+        // A lecture record carries the title and video link that chat sources show.
+        const contentId = await this.uploadService.createLecture(req.user.userId, {
+            title: body.title || name.replace(/\.(srt|vtt)$/i, ''),
+            videoUrl: body.videoUrl
+        })
         await this.queue.add('parse-subtitles', {
             fileKey,
             ownerId: req.user.userId,
+            contentId,
             mimeType: mime,
             bufferBase64: file.buffer.toString('base64')
         }, {

@@ -7,7 +7,9 @@ import { Upload, FileText, X, CheckCircle, AlertCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
+import { Input } from '@/components/ui/input'
 import { apiClient } from '@/lib/api'
+import { isHttpUrl } from '@/lib/video-link'
 import { toast } from 'sonner'
 
 interface FileUploadProps {
@@ -17,10 +19,14 @@ interface FileUploadProps {
 export function FileUpload({ onUploadSuccess }: FileUploadProps) {
   const [uploadProgress, setUploadProgress] = useState(0)
   const [uploadStatus, setUploadStatus] = useState<'idle' | 'uploading' | 'success' | 'error'>('idle')
+  const [title, setTitle] = useState('')
+  const [videoUrl, setVideoUrl] = useState('')
   const queryClient = useQueryClient()
+  const videoUrlInvalid = videoUrl.trim() !== '' && !isHttpUrl(videoUrl.trim())
 
   const uploadMutation = useMutation({
-    mutationFn: (file: File) => apiClient.uploadSubtitles(file),
+    mutationFn: (upload: { file: File; title: string; videoUrl: string }) =>
+      apiClient.uploadSubtitles(upload.file, { title: upload.title, videoUrl: upload.videoUrl }),
     onSuccess: (data) => {
       setUploadStatus('success')
       setUploadProgress(100)
@@ -38,6 +44,10 @@ export function FileUpload({ onUploadSuccess }: FileUploadProps) {
   const onDrop = useCallback((acceptedFiles: File[]) => {
     const file = acceptedFiles[0]
     if (file) {
+      if (videoUrlInvalid) {
+        toast.error('The video link must start with http:// or https://')
+        return
+      }
       setUploadStatus('uploading')
       setUploadProgress(0)
       
@@ -52,13 +62,13 @@ export function FileUpload({ onUploadSuccess }: FileUploadProps) {
         })
       }, 200)
 
-      uploadMutation.mutate(file, {
+      uploadMutation.mutate({ file, title, videoUrl }, {
         onSettled: () => {
           clearInterval(progressInterval)
         }
       })
     }
-  }, [uploadMutation])
+  }, [uploadMutation, title, videoUrl, videoUrlInvalid])
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
@@ -71,7 +81,13 @@ export function FileUpload({ onUploadSuccess }: FileUploadProps) {
     disabled: uploadStatus === 'uploading'
   })
 
+  // After a successful upload the next file is a different lecture, so clear the
+  // details; after a failure keep them so the retry does not need retyping.
   const resetUpload = () => {
+    if (uploadStatus === 'success') {
+      setTitle('')
+      setVideoUrl('')
+    }
     setUploadStatus('idle')
     setUploadProgress(0)
   }
@@ -85,6 +101,45 @@ export function FileUpload({ onUploadSuccess }: FileUploadProps) {
         </CardTitle>
       </CardHeader>
       <CardContent>
+        <div className="grid gap-4 sm:grid-cols-2 mb-4">
+          <div className="space-y-1.5">
+            <label htmlFor="lecture-title" className="text-sm font-medium">
+              Lecture title <span className="font-normal text-muted-foreground">(optional)</span>
+            </label>
+            <Input
+              id="lecture-title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="e.g. GST: Input Tax Credit"
+              maxLength={200}
+              disabled={uploadStatus !== 'idle'}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <label htmlFor="lecture-video-url" className="text-sm font-medium">
+              Video link <span className="font-normal text-muted-foreground">(optional)</span>
+            </label>
+            <Input
+              id="lecture-video-url"
+              type="url"
+              value={videoUrl}
+              onChange={(e) => setVideoUrl(e.target.value)}
+              placeholder="https://www.youtube.com/watch?v=..."
+              maxLength={500}
+              disabled={uploadStatus !== 'idle'}
+              aria-invalid={videoUrlInvalid}
+              aria-describedby="lecture-video-url-hint"
+            />
+            <p
+              id="lecture-video-url-hint"
+              className={`text-xs ${videoUrlInvalid ? 'text-red-600' : 'text-muted-foreground'}`}
+            >
+              {videoUrlInvalid
+                ? 'The link must start with http:// or https://'
+                : 'Add it before choosing the file. Students can then open the video at the exact moment an answer comes from.'}
+            </p>
+          </div>
+        </div>
         <div
           {...getRootProps()}
           className={`border-2 border-dashed rounded-lg p-8 text-center transition-colors cursor-pointer ${

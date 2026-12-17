@@ -7,6 +7,7 @@ import { SubtitleChunk, SubtitleChunkDocument } from './schemas/subtitle-chunk.s
 import { parseSrt } from './parsers/srt.parser'
 import { parseVtt } from './parsers/vtt.parser'
 import { RagService } from '../rag/rag.service'
+import { UploadService } from './upload.service'
 
 export type UploadJobData = {
     fileKey: string
@@ -23,7 +24,8 @@ export class UploadProcessor {
     constructor(
         @InjectModel(SubtitleChunk.name)
         private readonly chunkModel: Model<SubtitleChunkDocument>,
-        private readonly ragService: RagService
+        private readonly ragService: RagService,
+        private readonly uploadService: UploadService
     ) { }
 
     @Process('parse-subtitles')
@@ -40,6 +42,8 @@ export class UploadProcessor {
         }
         await job.progress(50)
         if (!chunks || chunks.length === 0) {
+            // Nothing to index: do not leave an empty lecture record behind.
+            if (contentId) await this.uploadService.removeLecture(contentId)
             await job.progress(100)
             return { inserted: 0 }
         }

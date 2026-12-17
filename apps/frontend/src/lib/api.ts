@@ -1,19 +1,24 @@
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api'
 
+export interface ChatSource {
+    id: string
+    text: string
+    startMs: number
+    endMs: number
+    videoId?: string
+    fileKey: string
+    score: number
+    // From the lecture record, when the file was uploaded with one
+    title?: string
+    videoUrl?: string
+}
+
 export interface ChatMessage {
     id: string
     role: 'user' | 'assistant'
     content: string
     timestamp: Date
-    sources?: Array<{
-        id: string
-        text: string
-        startMs: number
-        endMs: number
-        videoId?: string
-        fileKey: string
-        score: number
-    }>
+    sources?: ChatSource[]
     // 1-based indexes of sources the answer actually cited; set when streaming finishes
     citedIndexes?: number[]
 }
@@ -25,15 +30,7 @@ export interface ChatHistoryMessage {
 
 export interface AskResponse {
     answer: string
-    sources: Array<{
-        id: string
-        text: string
-        startMs: number
-        endMs: number
-        videoId?: string
-        fileKey: string
-        score: number
-    }>
+    sources: ChatSource[]
 }
 
 export interface User {
@@ -209,9 +206,11 @@ class ApiClient {
     }
 
     // File Upload
-    async uploadSubtitles(file: File): Promise<UploadResponse> {
+    async uploadSubtitles(file: File, lecture: { title?: string; videoUrl?: string } = {}): Promise<UploadResponse> {
         const formData = new FormData()
         formData.append('file', file)
+        if (lecture.title?.trim()) formData.append('title', lecture.title.trim())
+        if (lecture.videoUrl?.trim()) formData.append('videoUrl', lecture.videoUrl.trim())
 
         const token = typeof window !== 'undefined' ? localStorage.getItem('accessToken') : null
         const response = await fetch(`${API_BASE}/upload/subtitles`, {

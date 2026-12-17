@@ -2,7 +2,8 @@
 
 import { Card, CardContent } from '@/components/ui/card'
 import { ChatMessage, apiClient } from '@/lib/api'
-import { Bot, ChevronRight, Clock, Loader2, MessageSquare, User } from 'lucide-react'
+import { buildVideoLink, lectureName } from '@/lib/video-link'
+import { Bot, ChevronRight, Clock, Loader2, MessageSquare, Play, User } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import { toast } from 'sonner'
@@ -222,23 +223,46 @@ export function ChatContainer() {
                                 {shown.length} source{shown.length > 1 ? 's' : ''}
                               </summary>
                               <div className="mt-2 space-y-1.5">
-                                {shown.map(({ source, index }) => (
-                                  <div
-                                    key={index}
-                                    className="rounded-lg border bg-background px-3 py-2 text-xs"
-                                  >
-                                    <div className="flex items-center justify-between gap-2 mb-1">
-                                      <span className="font-semibold text-primary">#{index + 1}</span>
-                                      {source.startMs !== undefined && (
-                                        <span className="flex items-center gap-1 text-muted-foreground bg-muted rounded-full px-2 py-0.5">
-                                          <Clock className="h-3 w-3" />
-                                          {formatTimestamp(source.startMs)}–{formatTimestamp(source.endMs)}
+                                {shown.map(({ source, index }) => {
+                                  const lecture = lectureName(source)
+                                  const hasTime = source.startMs !== undefined
+                                  const range = hasTime
+                                    ? `${formatTimestamp(source.startMs)}–${formatTimestamp(source.endMs)}`
+                                    : ''
+                                  const videoLink = hasTime ? buildVideoLink(source.videoUrl, source.startMs) : null
+                                  return (
+                                    <div
+                                      key={index}
+                                      className="rounded-lg border bg-background px-3 py-2 text-xs"
+                                    >
+                                      <div className="flex items-center justify-between gap-2 mb-1">
+                                        <span className="min-w-0 truncate">
+                                          <span className="font-semibold text-primary">#{index + 1}</span>
+                                          {lecture && <span className="ml-1.5 font-medium">{lecture}</span>}
                                         </span>
-                                      )}
+                                        {hasTime && videoLink && (
+                                          <a
+                                            href={videoLink}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            title={`Open the video at ${formatTimestamp(source.startMs)}`}
+                                            className="flex flex-shrink-0 items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 font-medium text-primary hover:bg-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                          >
+                                            <Play className="h-3 w-3" />
+                                            {range}
+                                          </a>
+                                        )}
+                                        {hasTime && !videoLink && (
+                                          <span className="flex flex-shrink-0 items-center gap-1 text-muted-foreground bg-muted rounded-full px-2 py-0.5">
+                                            <Clock className="h-3 w-3" />
+                                            {range}
+                                          </span>
+                                        )}
+                                      </div>
+                                      <p className="text-muted-foreground line-clamp-2">{source.text}</p>
                                     </div>
-                                    <p className="text-muted-foreground line-clamp-2">{source.text}</p>
-                                  </div>
-                                ))}
+                                  )
+                                })}
                               </div>
                             </details>
                           )

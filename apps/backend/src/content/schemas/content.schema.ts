@@ -11,6 +11,10 @@ export class Content {
 	@Prop()
 	description?: string
 
+	// Where students watch this lecture (e.g. a YouTube link); chat sources deep-link into it.
+	@Prop()
+	videoUrl?: string
+
 	@Prop({ type: SchemaTypes.ObjectId, ref: 'User', index: true })
 	ownerId!: Types.ObjectId
 

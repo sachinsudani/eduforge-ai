@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose'
 import { Pinecone } from '@pinecone-database/pinecone'
 import { Model, Types } from 'mongoose'
 import OpenAI from 'openai'
+import { Content, ContentDocument } from '../content/schemas/content.schema'
 import { SubtitleChunk, SubtitleChunkDocument } from '../upload/schemas/subtitle-chunk.schema'
 import { QueryLog, QueryLogDocument } from './schemas/query-log.schema'
 
@@ -30,6 +31,19 @@ type CueWindow = {
     endMs: number
 }
 
+type SearchMatch = {
+    id: string
+    score: number
+    text?: string
+    startMs?: number
+    endMs?: number
+    videoId?: string
+    fileKey?: string
+    // Filled in from the lecture record when the file has one
+    title?: string
+    videoUrl?: string
+}
+
 @Injectable()
 export class RagService {
     private readonly logger = new Logger(RagService.name)
@@ -38,7 +52,8 @@ export class RagService {
 
     constructor(
         @InjectModel(SubtitleChunk.name) private readonly chunkModel: Model<SubtitleChunkDocument>,
-        @InjectModel(QueryLog.name) private readonly queryLogModel: Model<QueryLogDocument>
+        @InjectModel(QueryLog.name) private readonly queryLogModel: Model<QueryLogDocument>,
+        @InjectModel(Content.name) private readonly contentModel: Model<ContentDocument>
     ) { }
 
     get isConfigured(): boolean {
@@ -154,7 +169,7 @@ export class RagService {
             includeMetadata: true
         })
 
-        return res.matches?.map((m) => ({
+        return res.matches?.map((m): SearchMatch => ({
             id: m.id,
             score: m.score || 0,
             text: (m.metadata as any)?.text,
@@ -165,13 +180,31 @@ export class RagService {
         })) || []
     }
 
-    private buildPrompt(query: string, matches: Awaited<ReturnType<RagService['semanticSearch']>>) {
+    // A vector's videoId is its lecture record's id. Look the lectures up at query time
+    // (rather than copying title/link into Pinecone) so edits apply without re-indexing.
+    private async attachLectureInfo(matches: SearchMatch[]): Promise<SearchMatch[]> {
+        const ids = [...new Set(matches.map((m) => m.videoId).filter((id): id is string => /^[0-9a-f]{24}$/i.test(id || '')))]
+        if (ids.length === 0) return matches
+        try {
+            const lectures = await this.contentModel.find({ _id: { $in: ids } }).select('title videoUrl').lean()
+            const byId = new Map(lectures.map((l) => [String(l._id), l]))
+            return matches.map((m) => {
+                const lecture = m.videoId ? byId.get(m.videoId) : undefined
+                return lecture ? { ...m, title: lecture.title, videoUrl: lecture.videoUrl } : m
+            })
+        } catch (err) {
+            this.logger.warn(`Lecture lookup failed; sources will show without title/link: ${err}`)
+            return matches
+        }
+    }
+
+    private buildPrompt(query: string, matches: SearchMatch[]) {
         if (matches.length === 0) {
             return `No course content matched this message. If it is a greeting or small talk, reply briefly and invite a question about the course. Otherwise, tell the user the uploaded course content does not cover this topic. Do not cite sources.\n\nUser message: ${query}`
         }
 
         const context = matches
-            .map((m, i) => `[#${i + 1}] (${m.videoId || m.fileKey} @ ${Math.floor((m.startMs || 0) / 1000)}s-${Math.floor((m.endMs || 0) / 1000)}s)\n${m.text}`)
+            .map((m, i) => `[#${i + 1}] (${m.title || m.fileKey} @${Math.floor((m.startMs || 0) / 1000)}s-${Math.floor((m.endMs || 0) / 1000)}s)\n${m.text}`)
             .join('\n\n')
 
         return `Context:\n${context}\n\nQuestion: ${query}`
@@ -186,7 +219,7 @@ export class RagService {
     ) {
         const start = Date.now()
         const all = await this.semanticSearch(query, topK)
-        const matches = all.filter((m) => m.score >= MIN_RELEVANCE_SCORE)
+        const matches = await this.attachLectureInfo(all.filter((m) => m.score >= MIN_RELEVANCE_SCORE))
         emit({ type: 'sources', sources: matches })
 
         const stream = await this.openai.chat.completions.create({
